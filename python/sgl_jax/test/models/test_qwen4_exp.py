@@ -693,5 +693,31 @@ class TestWeightMappings(CustomTestCase):
         self.assertEqual(set(added) & set(targets(base.values())), set())
 
 
+class TestTruncatedDepth(CustomTestCase):
+    def test_model_layer_nums_truncates_the_layer_id_lists(self):
+        """--model-layer-nums lowers num_hidden_layers but not layer_types. The
+        per-type id lists drive the loader and the recurrent-state pool, so
+        they must stop at the truncated depth."""
+        cfg = _config()
+        cfg.architectures = [Qwen4ExpForConditionalGeneration.__name__]
+        model_config = ModelConfig("unused", hf_config=cfg, model_layer_nums=INTERVAL + 1)
+        tc = model_config.hf_config.text_config
+        self.assertEqual(tc.num_hidden_layers, INTERVAL + 1)
+        self.assertEqual(tc.full_attention_layer_ids, [INTERVAL - 1])
+        self.assertEqual(tc.linear_layer_ids, [i for i in range(INTERVAL + 1) if i != INTERVAL - 1])
+
+    def test_a_truncated_model_loads_with_dummy_weights(self):
+        """The single-chip bring-up path: dummy weights at a truncated depth."""
+        from sgl_jax.srt.configs.load_config import LoadConfig, LoadFormat
+        from sgl_jax.srt.model_loader.loader import JAXDummyModelLoader
+
+        cfg = _config()
+        cfg.architectures = [Qwen4ExpForConditionalGeneration.__name__]
+        model_config = ModelConfig("unused", hf_config=cfg, model_layer_nums=INTERVAL + 1)
+        loader = JAXDummyModelLoader(LoadConfig(load_format=LoadFormat.DUMMY), _mesh())
+        model = loader.load_model(model_config=model_config)
+        self.assertEqual(len(model.language_model.model.layers), INTERVAL + 1)
+
+
 if __name__ == "__main__":
     unittest.main()

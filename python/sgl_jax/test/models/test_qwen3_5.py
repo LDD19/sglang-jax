@@ -566,5 +566,16 @@ class TestQwen3_5Dense(unittest.TestCase):
                 )
 
 
+class TestQwen3_5TruncatedDepth(unittest.TestCase):
+    def test_layer_id_lists_stop_at_num_hidden_layers(self):
+        """--model-layer-nums lowers num_hidden_layers in place; layer_types
+        keeps the full schedule, and the id lists must not."""
+        for is_moe in (True, False):
+            cfg = _make_config(num_layers=8, is_moe=is_moe)
+            cfg.text_config.num_hidden_layers = 5
+            self.assertEqual(cfg.text_config.full_attention_layer_ids, [3])
+            self.assertEqual(cfg.text_config.linear_layer_ids, [0, 1, 2, 4])
+
+
 if __name__ == "__main__":
     unittest.main()
